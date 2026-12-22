@@ -4,7 +4,7 @@ import { api } from './api';
 import { I } from './icons';
 import {
   IN_WORK, Order, OrderInput, STATUS_COLORS, STATUS_ORDER, dateInRange, derivedFields, detectCustomer,
-  detectMarketplacePlatform, excelDateToIso, extractDateFromName, generateIdentifier,
+  detectMarketplacePlatform, excelDateToIso, extractDateFromName, formatDateRu, generateIdentifier,
   normalizeStatus, parseDate, todayStr, workingDays,
 } from './utils';
 
@@ -83,7 +83,7 @@ function sortValue(o: Order, col: SortCol): string | number {
     case 'syrPlan': return o.syrPlan ?? 0;
     case 'syrFact': return o.syrFact ?? 0;
     case 'status': { const i = STATUS_ORDER.indexOf(o.status); return i === -1 ? 999 : i; }
-    case 'days': return workingDays(o.datePost, o.dateReady, o.status) ?? -1;
+    case 'days': return workingDays(o.dateProd, o.dateReady, o.status) ?? -1;
     case 'customer': return detectCustomer(o.zayavka).toLowerCase();
     case 'dateFromName': return parseDate(extractDateFromName(o.zayavka))?.getTime() ?? 0;
     default: return String((o as any)[col] ?? '').toLowerCase();
@@ -285,7 +285,7 @@ export default function App() {
       if ((f.prodFrom || f.prodTo) && !dateInRange(o.dateProd, f.prodFrom, f.prodTo)) return false;
       if ((f.readyFrom || f.readyTo) && !dateInRange(o.dateReady, f.readyFrom, f.readyTo)) return false;
       if (f.days) {
-        const d = workingDays(o.datePost, o.dateReady, o.status);
+        const d = workingDays(o.dateProd, o.dateReady, o.status);
         if (d === null) return false;
         if (f.days === 'fast' && d > 5) return false;
         if (f.days === 'slow' && d <= 5) return false;
@@ -324,9 +324,9 @@ export default function App() {
 
   // ---------- статистика ----------
   const stats = useMemo(() => {
-    const completed = filtered.filter((o) => o.status === 'Выполнен' && o.datePost && o.dateReady);
+    const completed = filtered.filter((o) => o.status === 'Выполнен' && o.dateProd && o.dateReady);
     const avg = completed.length
-      ? (completed.reduce((s, o) => s + (workingDays(o.datePost, o.dateReady, o.status) || 0), 0) / completed.length).toFixed(1)
+      ? (completed.reduce((s, o) => s + (workingDays(o.dateProd, o.dateReady, o.status) || 0), 0) / completed.length).toFixed(1)
       : '—';
     return {
       total: filtered.length,
@@ -400,7 +400,7 @@ export default function App() {
       'Артикул (кол-во) (План)': o.artPlan, 'Артикул (кол-во) (Факт)': o.artFact,
       'Единиц сырья (План)': o.syrPlan ?? '', 'Единиц сырья (Факт)': o.syrFact ?? '', 'Статус': o.status,
       'Дата передачи на производство': excelSerial(o.dateProd), 'Дата готовности': excelSerial(o.dateReady),
-      'Время выполнения (дни)': workingDays(o.datePost, o.dateReady, o.status) ?? '',
+      'Время выполнения (дни)': workingDays(o.dateProd, o.dateReady, o.status) ?? '',
       'Исполнитель': o.ispolnitel, 'Комментарий': o.comment, 'Заказчик': detectCustomer(o.zayavka),
       'Заявки с отчета': o.otchet, 'Идентификатор': o.identifier || generateIdentifier(o.zayavka),
       'Дата заявки': excelSerial(extractDateFromName(o.zayavka)),
@@ -419,7 +419,7 @@ export default function App() {
     if (filters.status) suffix += '_' + filters.status;
     if (filters.customer) suffix += '_' + filters.customer;
     if (filters.text) suffix += '_поиск';
-    XLSX.writeFile(wb, `НПП_Заявки_${todayStr()}${suffix}.xlsx`);
+    XLSX.writeFile(wb, `НПП_Заявки_${formatDateRu(todayStr())}${suffix}.xlsx`);
     showToast(`Выгружено заявок: ${rows.length}`);
   }
 
@@ -623,7 +623,7 @@ export default function App() {
                   <tbody>
                     {visible.map((o) => {
                       const colorClass = STATUS_COLORS[o.status] || 'status-new';
-                      const days = workingDays(o.datePost, o.dateReady, o.status);
+                      const days = workingDays(o.dateProd, o.dateReady, o.status);
                       const customer = detectCustomer(o.zayavka);
                       const text = (field: keyof OrderInput, type = 'text', cls = '') => (
                         <td><TextCell value={(o as any)[field]} type={type} cls={cls} onCommit={(v) => updateField(o, field, v)} /></td>
